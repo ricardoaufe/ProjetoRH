@@ -161,7 +161,7 @@
                             data-integration="Funcionários que fizeram esta integração">Seleção de Participantes</h4>
                         <p class="training-form__heading-help" id="participants_help"
                            data-default="Pesquise pelo nome ou selecione todos."
-                           data-integration="Vincule funcionários a esta integração. Eles entram como presentes.">Pesquise pelo nome ou selecione todos.</p>
+                           data-integration="Na integração não existe confirmação de presença: ao salvar, todos os funcionários desta lista já ficam como presentes.">Pesquise pelo nome ou selecione todos.</p>
                     </div>
                     <div class="training-form__downloads">
                         <button type="button" class="btn-select-all hidden" id="btn_without_integration">
@@ -309,11 +309,14 @@
         const containerAttended = document.getElementById('div_attended_employees');
         const participantsTitle = document.getElementById('participants_title');
         const participantsHelp = document.getElementById('participants_help');
+        const participantsLabel = document.querySelector('.training-form__participants .form-field__label');
+        const participantsLabelDefault = participantsLabel ? participantsLabel.textContent.trim() : '';
 
         function setIntegrationMode(on) {
             const mode = on ? 'integration' : 'default';
             if (participantsTitle) participantsTitle.textContent = participantsTitle.dataset[mode];
             if (participantsHelp) participantsHelp.textContent = participantsHelp.dataset[mode];
+            if (participantsLabel) participantsLabel.textContent = on ? 'Funcionários (presença confirmada ao salvar)' : participantsLabelDefault;
             if (btnWithoutIntegration) btnWithoutIntegration.classList.toggle('hidden', !on);
             // Na integração a presença é automática: quem é vinculado já conta como presente.
             if (containerAttended) containerAttended.classList.toggle('hidden', on);
