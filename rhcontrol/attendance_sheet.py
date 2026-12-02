@@ -13,12 +13,16 @@ em branco o RH completa no Excel. A ficha do On The Job (aba VERSO) é um arquiv
 """
 import math
 import re
+import unicodedata
 import zipfile
 from io import BytesIO
 from posixpath import dirname, join, normpath
 from xml.sax.saxutils import escape, unescape
 
 from django.conf import settings
+from django.utils import timezone
+
+from rhcontrol.models import Employee, Occurrence
 
 # --- Mapa de células do Form40B Rev.18 -------------------------------------
 FRONT_SHEET = "FRENTE"
@@ -73,8 +77,30 @@ SUPPORT_DOCUMENT_CELLS = {
 LIST_FIRST_ROW = 41          # a linha 40 é o cabeçalho da lista
 LIST_PAGE_ROWS = 51          # linhas por página (41 a 91 no modelo)
 COLUMN_NUMBER, COLUMN_NAME, COLUMN_DEPARTMENT, COLUMN_GDL = "A", "B", "F", "H"
+COLUMN_SIGNATURE = "I"
 GDL_EMPTY, GDL_MARKED = "     |", "     |  X"
 LIST_MERGES = (("B", "E"), ("F", "G"), ("I", "M"))
+
+# Largura das colunas da lista: nome (B a E) e setor (F a G) crescem até caber
+# o texto mais comprido. O Excel não reduz a letra em célula mesclada, então o
+# jeito é dar espaço. A largura sai primeiro da assinatura (I a M, que fica com
+# pelo menos MIN_SIGNATURE_WIDTH); se ainda faltar, a folha fica mais larga e a
+# escala de impressão diminui na mesma proporção, para caber no A4.
+NAME_COLUMNS, NAME_GROW_COLUMN = range(2, 6), 5             # B a E; cresce a E
+DEPARTMENT_COLUMNS, DEPARTMENT_GROW_COLUMN = range(6, 8), 7  # F a G; cresce a G
+SIGNATURE_COLUMNS = range(9, 14)                             # I a M
+MIN_SIGNATURE_WIDTH = 30.0
+# Estimativa em pixels por letra maiúscula (Calibri 12 no nome, 9 no setor),
+# mais a margem da célula; 1 de largura do Excel = 7 pixels.
+NAME_PX_PER_CHAR, DEPARTMENT_PX_PER_CHAR = 9.2, 7.0
+CELL_PADDING_PX, PX_PER_WIDTH = 14, 7
+
+# Na assinatura, no lugar da assinatura: quem não vai poder assinar.
+ON_LEAVE, NIGHT_SHIFT = "AFASTADO", "NOTURNO"
+NIGHT_SHIFT_WORDS = ("NOITE", "NOTURN")  # no nome do setor (NOTURNO, NOTURNA)
+
+ALIGN_NAME = {"horizontal": "left", "vertical": "center", "indent": "1", "wrapText": None}
+ALIGN_SIGNATURE = {"horizontal": "center", "vertical": "center"}
 
 UNCHECKED, CHECKED = "☐", "☒"  # ☐ e ☒
 INTEGRATION_EMPTY, INTEGRATION_MARKED = "(   )Integração", "( X )Integração"
@@ -356,39 +382,162 @@ def _fill_participants(xml, employees):
     return xml, LIST_FIRST_ROW + total_rows - 1
 
 
+class _Styles:
+    """
+    Estilos do styles.xml. derive() cria uma cópia de um estilo de célula com
+    outro alinhamento (e, se pedido, fonte em negrito), sem mexer no original:
+    assim funciona com qualquer modelo, sem depender de números fixos.
+    """
+
+    def __init__(self, xml):
+        self.xml = xml
+        self._cache = {}
+
+    def _block(self, tag, item):
+        block = re.search(r"(<%s count=\")(\d+)(\"[^>]*>)(.*?)(</%s>)" % (tag, tag), self.xml, re.S)
+        items = re.findall(r"<%s(?:\s[^>]*)?/>|<%s(?:\s[^>]*)?>.*?</%s>" % (item, item, item), block.group(4), re.S)
+        return block, items
+
+    def _append(self, tag, item, new_item):
+        block, items = self._block(tag, item)
+        self.xml = (
+            self.xml[:block.start()] + block.group(1) + str(len(items) + 1) + block.group(3)
+            + block.group(4) + new_item + block.group(5) + self.xml[block.end():]
+        )
+        return len(items)
+
+    def _bold_font(self, font_id):
+        _, fonts = self._block("fonts", "font")
+        font = fonts[font_id]
+        if "<b/>" in font:
+            return font_id
+        font = "<font><b/></font>" if font.endswith("/>") else re.sub(r"<font([^>]*)>", r"<font\1><b/>", font, count=1)
+        return self._append("fonts", "font", font)
+
+    def derive(self, index, alignment, bold=False):
+        key = (index, tuple(sorted(alignment.items())), bold)
+        if key in self._cache:
+            return self._cache[key]
+        _, xfs = self._block("cellXfs", "xf")
+        xf = xfs[index]
+
+        current = re.search(r"<alignment([^>]*)/>", xf)
+        attrs = dict(re.findall(r'(\w+)="([^"]*)"', current.group(1))) if current else {}
+        attrs.update(alignment)
+        tag = "<alignment%s/>" % "".join(f' {k}="{v}"' for k, v in attrs.items() if v is not None)
+        if current:
+            xf = xf.replace(current.group(0), tag)
+        elif xf.endswith("/>"):
+            xf = xf[:-2] + ">" + tag + "</xf>"
+        else:
+            xf = xf.replace("</xf>", tag + "</xf>")
+        if "applyAlignment" not in xf:
+            xf = xf.replace("<xf ", '<xf applyAlignment="1" ', 1)
+
+        if bold:
+            font_id = int(re.search(r'fontId="(\d+)"', xf).group(1))
+            xf = re.sub(r'fontId="\d+"', f'fontId="{self._bold_font(font_id)}"', xf, count=1)
+            if "applyFont" not in xf:
+                xf = xf.replace("<xf ", '<xf applyFont="1" ', 1)
+
+        self._cache[key] = self._append("cellXfs", "xf", xf)
+        return self._cache[key]
+
+
+def _restyle(sheet, styles, ref, alignment, bold=False):
+    """Troca o estilo da célula por uma cópia com outro alinhamento/negrito."""
+    cell = _get_cell(sheet, ref).group(0)
+    style = re.search(r'\ss="(\d+)"', cell)
+    new_index = styles.derive(int(style.group(1)) if style else 0, alignment, bold)
+    if style:
+        new_cell = cell.replace(style.group(0), f' s="{new_index}"', 1)
+    else:
+        new_cell = cell.replace(f'<c r="{ref}"', f'<c r="{ref}" s="{new_index}"', 1)
+    return _replace_cell(sheet, ref, new_cell)
+
+
+def _list_status(employee, on_leave_ids):
+    """AFASTADO, NOTURNO ou "" para a coluna da assinatura."""
+    if employee.pk in on_leave_ids:
+        return ON_LEAVE
+    department = employee.department.name if employee.department_id else ""
+    plain = unicodedata.normalize("NFKD", department).encode("ascii", "ignore").decode().upper()
+    return NIGHT_SHIFT if any(word in plain for word in NIGHT_SHIFT_WORDS) else ""
+
+
+def _format_list(sheet, styles, employees, on_leave_ids, last_row):
+    """Nome à esquerda e AFASTADO/NOTURNO na assinatura."""
+    for row in range(LIST_FIRST_ROW, last_row + 1):
+        sheet = _restyle(sheet, styles, f"{COLUMN_NAME}{row}", ALIGN_NAME)
+    for index, employee in enumerate(employees):
+        status = _list_status(employee, on_leave_ids)
+        if status:
+            ref = f"{COLUMN_SIGNATURE}{LIST_FIRST_ROW + index}"
+            sheet = _set_text(sheet, ref, status)
+            sheet = _restyle(sheet, styles, ref, ALIGN_SIGNATURE, bold=True)
+    return sheet
+
+
+def _needed_width(texts, px_per_char):
+    longest = max((len(text) for text in texts), default=0)
+    return (longest * px_per_char + CELL_PADDING_PX) / PX_PER_WIDTH if longest else 0
+
+
+def _fit_list_columns(sheet, employees):
+    """Alarga nome e setor até caber o maior texto (ver NAME_COLUMNS)."""
+    block = re.search(r"<cols>(.*?)</cols>", sheet, re.S)
+    columns = {}
+    for col in re.findall(r"<col [^>]*/>", block.group(1)):
+        low, high = (int(re.search(r'\s%s="(\d+)"' % name, col).group(1)) for name in ("min", "max"))
+        for number in range(low, high + 1):
+            columns[number] = col
+
+    def width(number):
+        return float(re.search(r'\swidth="([\d.]+)"', columns[number]).group(1))
+
+    def total(numbers):
+        return sum(width(n) for n in numbers)
+
+    names = [employee.name for employee in employees]
+    departments = [employee.department.name for employee in employees if employee.department_id]
+    name_extra = max(0.0, _needed_width(names, NAME_PX_PER_CHAR) - total(NAME_COLUMNS))
+    department_extra = max(0.0, _needed_width(departments, DEPARTMENT_PX_PER_CHAR) - total(DEPARTMENT_COLUMNS))
+    if not name_extra and not department_extra:
+        return sheet
+
+    width_before = total(columns)
+    signature_cut = min(name_extra + department_extra, max(0.0, total(SIGNATURE_COLUMNS) - MIN_SIGNATURE_WIDTH))
+    changes = {NAME_GROW_COLUMN: name_extra, DEPARTMENT_GROW_COLUMN: department_extra}
+    for number in SIGNATURE_COLUMNS:
+        changes[number] = -signature_cut / len(SIGNATURE_COLUMNS)
+    for number, delta in changes.items():
+        new_width = round(width(number) + delta, 4)
+        columns[number] = re.sub(r'(\swidth=")[\d.]+"', lambda m, w=new_width: f'{m.group(1)}{w:g}"', columns[number])
+
+    cols = "".join(
+        re.sub(r'\smin="\d+"\s+max="\d+"', f' min="{n}" max="{n}"', columns[n])
+        for n in sorted(columns)
+    )
+    sheet = sheet[:block.start()] + f"<cols>{cols}</cols>" + sheet[block.end():]
+
+    # Folha mais larga que o modelo: diminui a escala para continuar no A4.
+    width_after = total(columns)
+    scale = re.search(r'(<pageSetup [^>]*\sscale=")(\d+)"', sheet)
+    if scale and width_after > width_before:
+        new_scale = max(10, int(int(scale.group(2)) * width_before / width_after))
+        sheet = sheet[:scale.start()] + f'{scale.group(1)}{new_scale}"' + sheet[scale.end():]
+    return sheet
+
+
 def _shrink_wide_numbers(sheet, styles, last_row):
     """
     A coluna Nº do modelo só cabe dois dígitos: do 100 em diante o Excel
     mostraria "##". Essas células ganham uma cópia do estilo com "reduzir
     para caber" (shrinkToFit).
     """
-    first = LIST_FIRST_ROW + 99
-    if last_row < first:
-        return sheet, styles
-    cell = _get_cell(sheet, f"{COLUMN_NUMBER}{first}").group(0)
-    index = int(re.search(r'\ss="(\d+)"', cell).group(1)) if ' s="' in cell else 0
-
-    block = re.search(r"(<cellXfs count=\")(\d+)(\">)(.*?)(</cellXfs>)", styles, re.S)
-    xfs = re.findall(r"<xf [^>]*/>|<xf [^>]*>.*?</xf>", block.group(4), re.S)
-    xf = xfs[index]
-    if "<alignment" in xf:
-        xf = re.sub(r"<alignment", '<alignment shrinkToFit="1"', xf, count=1)
-    else:
-        xf = xf.replace("/>", '><alignment shrinkToFit="1"/></xf>', 1) if xf.endswith("/>") \
-            else xf.replace("</xf>", '<alignment shrinkToFit="1"/></xf>')
-    if "applyAlignment" not in xf:
-        xf = xf.replace("<xf ", '<xf applyAlignment="1" ', 1)
-    new_index = len(xfs)
-    styles = (
-        styles[:block.start()] + block.group(1) + str(new_index + 1) + block.group(3)
-        + block.group(4) + xf + block.group(5) + styles[block.end():]
-    )
-
-    for row in range(first, last_row + 1):
-        ref = f"{COLUMN_NUMBER}{row}"
-        number = re.search(r"<v>(\d+)</v>", _get_cell(sheet, ref).group(0)).group(1)
-        sheet = _replace_cell(sheet, ref, f'<c r="{ref}" s="{new_index}"><v>{number}</v></c>')
-    return sheet, styles
+    for row in range(LIST_FIRST_ROW + 99, last_row + 1):
+        sheet = _restyle(sheet, styles, f"{COLUMN_NUMBER}{row}", {"shrinkToFit": "1"})
+    return sheet
 
 
 # --- Pasta de trabalho: abas, área de impressão, propriedades --------------------
@@ -559,6 +708,15 @@ def _save(infos, parts, keep):
     return output.getvalue()
 
 
+def _on_leave_ids(training, employees):
+    """Quem está afastado no dia do treinamento (sem data: no dia do download)."""
+    reference = training.start_date or timezone.localdate()
+    return set(
+        Occurrence.objects.filter(Employee.active_leave_q(reference), employee__in=employees)
+        .values_list("employee_id", flat=True)
+    )
+
+
 def build_attendance_sheet(training, template_path=None):
     """Lista de presença (aba FRENTE) preenchida com os dados do treinamento."""
     infos, parts = _load_template(template_path)
@@ -569,7 +727,11 @@ def build_attendance_sheet(training, template_path=None):
     )
     sheet = _fill_header(parts[front], training, _shared_strings(parts))
     sheet, last_row = _fill_participants(sheet, employees)
-    parts[front], parts[STYLES] = _shrink_wide_numbers(sheet, parts[STYLES], last_row)
+
+    styles = _Styles(parts[STYLES])
+    sheet = _format_list(sheet, styles, employees, _on_leave_ids(training, employees), last_row)
+    sheet = _shrink_wide_numbers(sheet, styles, last_row)
+    parts[front], parts[STYLES] = _fit_list_columns(sheet, employees), styles.xml
     parts[WORKBOOK] = _extend_print_area(parts[WORKBOOK], last_row)
     return _save(infos, parts, {FRONT_SHEET})
 
