@@ -181,8 +181,8 @@ class TrainingForm(forms.ModelForm):
                 required=False, label=label, initial=code in saved_documents,
             )
             self.fields[f"doc_{code}_detail"] = forms.CharField(
-                required=False, max_length=150, label="Qual, data e revisão",
-                initial=saved_documents.get(code, ""), widget=_text_input("Qual, data e revisão"),
+                required=False, max_length=150, label="Qual?",
+                initial=saved_documents.get(code, ""), widget=_text_input("Qual?"),
             )
 
         if not self.instance.pk:

@@ -9,7 +9,11 @@
  */
 (function () {
     function selector(block) {
-        return 'input[name="' + block.dataset.showIfName + '"][value="' + block.dataset.showIfValue + '"]';
+        var input = 'input[name="' + block.dataset.showIfName + '"]';
+        // A caixinha simples do Django sai sem o atributo value (o navegador
+        // considera "on"), então [value="on"] não a encontraria.
+        if (block.dataset.showIfValue === "on") return input + ':not([value]), ' + input + '[value="on"]';
+        return input + '[value="' + block.dataset.showIfValue + '"]';
     }
 
     function refresh() {
