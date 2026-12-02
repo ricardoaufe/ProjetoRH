@@ -20,7 +20,7 @@ from rhcontrol.attendance_sheet import (
     build_attendance_sheet,
     build_on_the_job_sheet,
 )
-from rhcontrol.models import Department, Employee, JobTitle, Training
+from rhcontrol.models import Department, Employee, JobTitle, Occurrence, Training
 from rhcontrol.tests_security import make_user
 
 
@@ -230,6 +230,113 @@ class ParticipantsTests(AttendanceSheetTestCase):
         self.assertTrue(sheet['A140'].alignment.shrink_to_fit)
         self.assertFalse(sheet['A139'].alignment.shrink_to_fit)
         self.assertEqual(sheet['A140'].alignment.horizontal, 'center')
+
+
+class ListFormattingTests(AttendanceSheetTestCase):
+    """Nome à esquerda, setor inteiro e AFASTADO/NOTURNO na assinatura."""
+
+    def leave(self, employee, start, end=None):
+        return Occurrence.objects.create(
+            employee=employee, title='Afastamento', description='Licença',
+            is_absence=True, occurrence_date=start, end_date=end,
+        )
+
+    def test_name_left_aligned(self):
+        sheet = self.front(self.build(self.training([self.employee('Ana')])))
+
+        for row in (41, 91):  # preenchida e em branco (o RH pode digitar no Excel)
+            self.assertEqual(sheet[f'B{row}'].alignment.horizontal, 'left')
+        # O cabeçalho da lista continua como no modelo.
+        self.assertEqual(sheet['B40'].alignment.horizontal, 'center')
+
+    def sheet_xml(self, content):
+        with zipfile.ZipFile(content) as package:
+            return package.read('xl/worksheets/sheet1.xml').decode()
+
+    def widths(self, content):
+        result = {}
+        for low, high, width in re.findall(r'<col min="(\d+)" max="(\d+)" width="([\d.]+)"', self.sheet_xml(content)):
+            for column in range(int(low), int(high) + 1):
+                result[column] = float(width)
+        return result
+
+    def scale(self, content):
+        return int(re.search(r'<pageSetup [^>]*scale="(\d+)"', self.sheet_xml(content)).group(1))
+
+    def test_short_texts_keep_template_columns(self):
+        content = BytesIO(self.build(self.training([self.employee('Ana')])))
+
+        self.assertEqual(self.widths(content), self.widths(settings.ATTENDANCE_TEMPLATE_PATH))
+        self.assertEqual(self.scale(content), self.scale(settings.ATTENDANCE_TEMPLATE_PATH))
+
+    def test_long_name_and_department_widen_their_columns(self):
+        department = Department.objects.create(name='BANHOS - LINHA AUTOMATICA NOITE')
+        employee = self.employee('MARIA APARECIDA DOS SANTOS FERREIRA LIMA', department)
+        before = self.widths(settings.ATTENDANCE_TEMPLATE_PATH)
+
+        content = BytesIO(self.build(self.training([employee])))
+        after = self.widths(content)
+
+        name = sum(after[c] for c in range(2, 6))
+        self.assertGreaterEqual(name * 7, 40 * 9.2)                     # cabe o nome inteiro
+        self.assertGreaterEqual((after[6] + after[7]) * 7, 31 * 7.0)    # e o setor inteiro
+        self.assertAlmostEqual(sum(after[c] for c in range(9, 14)), 30.0, places=2)  # assinatura no mínimo
+        self.assertEqual(after[1], before[1])
+        # Ficou mais larga que o modelo: a escala de impressão diminui na mesma proporção.
+        self.assertEqual(
+            self.scale(content),
+            int(self.scale(settings.ATTENDANCE_TEMPLATE_PATH) * sum(before.values()) / sum(after.values())),
+        )
+
+    def test_on_leave_on_training_date(self):
+        ana, bruno, carla = self.employee('Ana'), self.employee('Bruno'), self.employee('Carla')
+        self.leave(ana, date(2026, 11, 1))                       # sem fim: ainda afastada
+        self.leave(bruno, date(2026, 10, 1), date(2026, 11, 9))  # voltou antes do treinamento
+        self.leave(carla, date(2026, 11, 11))                    # afasta depois do treinamento
+
+        sheet = self.front(self.build(self.training([ana, bruno, carla])))
+
+        self.assertEqual(sheet['I41'].value, 'AFASTADO')
+        self.assertTrue(sheet['I41'].font.b)
+        self.assertEqual(sheet['I41'].alignment.horizontal, 'center')
+        self.assertIsNone(sheet['I42'].value)
+        self.assertIsNone(sheet['I43'].value)
+        self.assertEqual(sheet['H41'].value.strip(), '|  X')  # continua na lista
+
+    def test_occurrence_that_is_not_a_leave_is_ignored(self):
+        ana = self.employee('Ana')
+        Occurrence.objects.create(
+            employee=ana, title='Advertência', description='Atraso', occurrence_date=date(2026, 11, 1),
+        )
+        sheet = self.front(self.build(self.training([ana])))
+
+        self.assertIsNone(sheet['I41'].value)
+
+    def test_night_shift_from_department_name(self):
+        night = Department.objects.create(name='Banhos - Parado Noturno')
+        night_short = Department.objects.create(name='LINHA AUTOMÁTICA NOITE')
+        employees = [self.employee('Ana', night), self.employee('Bruno', night_short), self.employee('Carla')]
+
+        sheet = self.front(self.build(self.training(employees)))
+
+        self.assertEqual([sheet[f'I{r}'].value for r in (41, 42, 43)], ['NOTURNO', 'NOTURNO', None])
+        self.assertTrue(sheet['I42'].font.b)
+
+    def test_on_leave_wins_over_night_shift(self):
+        ana = self.employee('Ana', Department.objects.create(name='Noturno'))
+        self.leave(ana, date(2026, 11, 1))
+
+        sheet = self.front(self.build(self.training([ana])))
+
+        self.assertEqual(sheet['I41'].value, 'AFASTADO')
+
+    def test_training_without_date_uses_today(self):
+        ana = self.employee('Ana')
+        self.leave(ana, date(2020, 1, 1))
+
+        sheet = self.front(self.build(self.training([ana], start_date=None)))
+
+        self.assertEqual(sheet['I41'].value, 'AFASTADO')
 
 
 class ViewTests(AttendanceSheetTestCase):
