@@ -981,7 +981,7 @@ class TrainingModelTests(TestCase):
         defaults = {
             "training_name": "NR-12 Segurança",
             "start_date": "2026-03-10",
-            "training_total_hours": 8,
+            "training_total_minutes": 8,
         }
         defaults.update(kwargs)
         return Training(**defaults)
@@ -990,7 +990,7 @@ class TrainingModelTests(TestCase):
         t = Training.objects.create(
             training_name="NR-10",
             start_date="2026-03-01",
-            training_total_hours=4,
+            training_total_minutes=4,
         )
         self.assertIn("NR-10", str(t))
         self.assertIn("2026-03-01", str(t))
@@ -1020,18 +1020,18 @@ class TrainingModelTests(TestCase):
             if "end_date" in e.message_dict:
                 self.fail("Unexpected end_date ValidationError: " + str(e))
 
-    def test_total_hours_sum_uses_training_total_hours(self):
+    def test_total_duration_sum_uses_training_total_minutes(self):
         t1 = Training.objects.create(
-            training_name="NR-10", start_date="2026-03-01", training_total_hours=4
+            training_name="NR-10", start_date="2026-03-01", training_total_minutes=4
         )
         t2 = Training.objects.create(
-            training_name="NR-12", start_date="2026-03-05", training_total_hours=8
+            training_name="NR-12", start_date="2026-03-05", training_total_minutes=8
         )
         t1.attended_employees.add(self.employee)
         t2.attended_employees.add(self.employee)
 
         attended = self.employee.attended_trainings.all()
-        total = sum(t.training_total_hours or 0 for t in attended)
+        total = sum(t.training_total_minutes or 0 for t in attended)
         self.assertEqual(total, 12)
 
 class ContractEndEventTests(TestCase):

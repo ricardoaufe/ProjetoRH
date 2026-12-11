@@ -29,17 +29,17 @@ class TrainingAttendanceRankingTests(TestCase):
         cls.carla = employee('Carla', '11144477735')
         cls.former = employee('Demitido', '39053344705', termination_date=date(2025, 1, 1))
 
-        def training(name, hours, scheduled, attended, start=date(2026, 1, 10), **extra):
+        def training(name, minutes, scheduled, attended, start=date(2026, 1, 10), **extra):
             t = Training.objects.create(
-                training_name=name, training_total_hours=hours, start_date=start, **extra
+                training_name=name, training_total_minutes=minutes, start_date=start, **extra
             )
             t.scheduled_employees.set(scheduled)
             t.attended_employees.set(attended)
             return t
 
-        training('NR-12', 8, [cls.ana, cls.bruno, cls.former], [cls.ana, cls.former])
-        training('NR-35', 4, [cls.ana, cls.bruno], [cls.bruno])
-        training('Individual', 2, [cls.ana], [cls.ana])
+        training('NR-12', 480, [cls.ana, cls.bruno, cls.former], [cls.ana, cls.former])
+        training('NR-35', 240, [cls.ana, cls.bruno], [cls.bruno])
+        training('Individual', 30, [cls.ana], [cls.ana])
         # Fora da conta: futuro, fundamental (presença automática) e integração.
         training('Futuro', 40, [cls.ana, cls.bruno], [cls.ana, cls.bruno], start=date(2026, 12, 1))
         training('Fundamental', 40, [cls.bruno], [cls.bruno], is_fundamental=True)
@@ -51,29 +51,33 @@ class TrainingAttendanceRankingTests(TestCase):
     def test_counts_only_trainings_each_employee_was_scheduled_for(self):
         rows = self._rows()
         self.assertEqual(
-            (rows['Ana']['hours'], rows['Ana']['attended'], rows['Ana']['scheduled'], rows['Ana']['rate']),
-            (10, 2, 3, 67),
+            (rows['Ana']['minutes'], rows['Ana']['attended'], rows['Ana']['scheduled'], rows['Ana']['rate']),
+            (510, 2, 3, 67),
         )
         self.assertEqual(
-            (rows['Bruno']['hours'], rows['Bruno']['attended'], rows['Bruno']['scheduled'], rows['Bruno']['rate']),
-            (4, 1, 2, 50),
+            (rows['Bruno']['minutes'], rows['Bruno']['attended'], rows['Bruno']['scheduled'], rows['Bruno']['rate']),
+            (240, 1, 2, 50),
         )
+
+    def test_duration_is_written_in_hours_and_minutes(self):
+        rows = self._rows()
+        self.assertEqual((rows['Ana']['duration'], rows['Bruno']['duration'], rows['Carla']['duration']), ('8h30', '4h', '0 min'))
 
     def test_active_employee_without_trainings_shows_zero_without_rate(self):
         carla = self._rows()['Carla']
-        self.assertEqual((carla['hours'], carla['attended'], carla['scheduled'], carla['rate']), (0, 0, 0, None))
+        self.assertEqual((carla['minutes'], carla['attended'], carla['scheduled'], carla['rate']), (0, 0, 0, None))
 
     def test_terminated_employees_are_left_out(self):
         self.assertNotIn('Demitido', self._rows())
 
     def test_attended_without_being_scheduled_counts_as_scheduled(self):
         # Dados antigos podem ter presença sem previsão: nunca passar de 100%.
-        legacy = Training.objects.create(training_name='Antigo', training_total_hours=1, start_date=date(2025, 1, 1))
+        legacy = Training.objects.create(training_name='Antigo', training_total_minutes=1, start_date=date(2025, 1, 1))
         legacy.attended_employees.add(self.carla)
         carla = self._rows()['Carla']
         self.assertEqual((carla['attended'], carla['scheduled'], carla['rate']), (1, 1, 100))
 
-    def test_sorted_by_hours_then_rate_then_name(self):
+    def test_sorted_by_minutes_then_rate_then_name(self):
         names = [row['employee'].name for row in get_training_attendance_ranking(today=TODAY)]
         self.assertEqual(names, ['Ana', 'Bruno', 'Carla'])
 

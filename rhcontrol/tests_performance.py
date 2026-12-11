@@ -42,7 +42,7 @@ def create_rows(index):
     )
     Vacation.objects.create(employee=employee, start_date=today, vacation_duration=10)
     Training.objects.create(
-        training_name=f'NR-{index}', start_date=today, training_provider='SENAI', training_total_hours=8,
+        training_name=f'NR-{index}', start_date=today, training_provider='SENAI', training_total_minutes=8,
     )
     Occurrence.objects.create(
         employee=employee, title='Afastamento', description='-',

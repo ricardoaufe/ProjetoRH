@@ -9,7 +9,7 @@ from rhcontrol.tests_security import make_user
 class ClickableRowTests(TestCase):
     def test_each_training_row_links_to_its_edit_page(self):
         self.client.force_login(make_user('rh', 'rhcontrol.view_training'))
-        training = Training.objects.create(training_name='NR-12', training_total_hours=8)
+        training = Training.objects.create(training_name='NR-12', training_total_minutes=8)
         url = reverse('rhcontrol:training_update', args=[training.pk])
 
         response = self.client.get(reverse('rhcontrol:training_list'))

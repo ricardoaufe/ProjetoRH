@@ -101,8 +101,8 @@ class TrainingForm(forms.ModelForm):
             "end_date": forms.DateInput(
                 format="%Y-%m-%d", attrs={"class": "form-control", "type": "date"}
             ),
-            "training_total_hours": forms.NumberInput(
-                attrs={"class": "form-control", "placeholder": "Ex: 8"}
+            "training_total_minutes": forms.NumberInput(
+                attrs={"class": "form-control", "placeholder": "Ex: 30 (minutos)", "min": 1}
             ),
             "is_on_the_job": forms.CheckboxInput(attrs={"class": "form-check-input"}),
             "is_fundamental": forms.CheckboxInput(

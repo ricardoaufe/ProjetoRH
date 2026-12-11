@@ -19,7 +19,7 @@ from rhcontrol.tests_security import make_user
 def base_data(**extra):
     data = {
         'training_name': 'Reciclagem Anual',
-        'training_total_hours': '1',
+        'training_total_minutes': '1',
         'training_location_type': 'Interno',
         'requested_by': 'Tauana',
         'approved_by': 'Cássio',
@@ -106,7 +106,7 @@ class Form40BFormTests(TestCase):
     def test_edit_page_shows_section_with_saved_document(self):
         self.client.force_login(make_user('rh', 'rhcontrol.change_training', 'rhcontrol.view_training'))
         training = Training.objects.create(
-            training_name='NR-12', training_total_hours=8,
+            training_name='NR-12', training_total_minutes=8,
             support_documents={'quality_policy': 'POL-01 rev. 2'},
         )
 
@@ -119,7 +119,7 @@ class Form40BFormTests(TestCase):
 
 class Form40BSheetTests(TestCase):
     def sheet(self, **fields):
-        data = {'training_name': 'Reciclagem Anual', 'training_total_hours': 1}
+        data = {'training_name': 'Reciclagem Anual', 'training_total_minutes': 1}
         data.update(fields)
         return load_workbook(BytesIO(build_attendance_sheet(Training.objects.create(**data))))['FRENTE']
 

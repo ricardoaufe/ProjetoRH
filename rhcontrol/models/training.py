@@ -3,6 +3,7 @@ from uuid import uuid4
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.validators import MinValueValidator
 from django.db import models
 from django.utils import timezone
 
@@ -41,6 +42,16 @@ SUPPORT_DOCUMENT_CHOICES = [
 YES_NO_CHOICES = [("yes", "Sim"), ("no", "Não")]
 AUDIENCE_CHOICES = [("individual", "Individual"), ("group", "Grupo")]
 
+def format_minutes(minutes):
+    """Escreve uma duração em minutos do jeito que se lê: 30 min, 1h30, 8h."""
+    if minutes is None:
+        return ""
+    hours, rest = divmod(int(minutes), 60)
+    if not hours:
+        return f"{rest} min"
+    return f"{hours}h{rest:02d}" if rest else f"{hours}h"
+
+
 DEFAULT_REQUESTED_BY = "Tauana"
 DEFAULT_APPROVED_BY = "Cássio"
 
@@ -61,7 +72,11 @@ class Training(models.Model):
         default='Interno', 
         verbose_name="Local do Treinamento"
     )
-    training_total_hours = models.IntegerField(help_text='Duração em horas', verbose_name="Duração (horas)")
+    training_total_minutes = models.IntegerField(
+        validators=[MinValueValidator(1)],
+        help_text='Duração em minutos',
+        verbose_name="Duração (minutos)",
+    )
     training_description = models.TextField(blank=True, null=True, verbose_name="Descrição do Treinamento")
 
     is_fundamental = models.BooleanField(default=False, verbose_name="É Treinamento Fundamental?")
@@ -106,6 +121,10 @@ class Training(models.Model):
             raise ValidationError({
                 'end_date': 'A data de término não pode ser anterior à data de início.'
             })
+
+    @property
+    def duration_display(self):
+        return format_minutes(self.training_total_minutes)
 
     def __str__(self):
         return f'Treinamento: {self.training_name} em {self.start_date}'

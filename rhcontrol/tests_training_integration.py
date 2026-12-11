@@ -43,7 +43,7 @@ class IntegrationTrainingTests(TestCase):
     def _data(self, employees, **extra):
         data = {
             'training_name': 'Integração de Novos Colaboradores',
-            'training_total_hours': '4',
+            'training_total_minutes': '4',
             'training_location_type': 'Interno',
             'is_integration': 'on',
             'scheduled_employees': [e.pk for e in employees],
@@ -61,7 +61,7 @@ class IntegrationTrainingTests(TestCase):
 
     def test_update_adds_employee_without_attendance_confirmation(self):
         training = Training.objects.create(
-            training_name='Integração', training_total_hours=4, is_integration=True
+            training_name='Integração', training_total_minutes=4, is_integration=True
         )
         training.scheduled_employees.set([self.ana])
         training.attended_employees.set([self.ana])
@@ -75,7 +75,7 @@ class IntegrationTrainingTests(TestCase):
         self.assertEqual(set(training.attended_employees.all()), {self.ana, self.carla})
 
     def test_normal_training_keeps_attendance_confirmation(self):
-        training = Training.objects.create(training_name='NR-12', training_total_hours=8)
+        training = Training.objects.create(training_name='NR-12', training_total_minutes=8)
         training.scheduled_employees.set([self.ana, self.bruno])
 
         form = TrainingForm(
@@ -87,9 +87,9 @@ class IntegrationTrainingTests(TestCase):
         self.assertEqual(list(form.cleaned_data['attended_employees']), [self.ana])
 
     def test_employees_without_integration_excludes_linked_and_terminated(self):
-        other = Training.objects.create(training_name='Integração antiga', training_total_hours=4, is_integration=True)
+        other = Training.objects.create(training_name='Integração antiga', training_total_minutes=4, is_integration=True)
         other.scheduled_employees.set([self.bruno])
-        normal = Training.objects.create(training_name='NR-12', training_total_hours=8)
+        normal = Training.objects.create(training_name='NR-12', training_total_minutes=8)
         normal.scheduled_employees.set([self.carla])
 
         ids = TrainingForm().employees_without_integration
@@ -134,7 +134,7 @@ class IntegrationDatesTests(IntegrationTrainingTests):
 
     def test_attendance_sheet_uses_the_date(self):
         training = Training.objects.create(
-            training_name='Integração', training_total_hours=4, is_integration=True,
+            training_name='Integração', training_total_minutes=4, is_integration=True,
             start_date=date(2026, 11, 3),
         )
 
@@ -144,16 +144,16 @@ class IntegrationDatesTests(IntegrationTrainingTests):
         self.assertEqual(sheet['J12'].value, '( X )Integração')
 
     def test_period_filter_keeps_integrations_without_date(self):
-        no_date = Training.objects.create(training_name='Integração sem data', training_total_hours=4, is_integration=True)
+        no_date = Training.objects.create(training_name='Integração sem data', training_total_minutes=4, is_integration=True)
         inside = Training.objects.create(
-            training_name='Integração em novembro', training_total_hours=4, is_integration=True,
+            training_name='Integração em novembro', training_total_minutes=4, is_integration=True,
             start_date=date(2026, 11, 3),
         )
         Training.objects.create(
-            training_name='Integração antiga', training_total_hours=4, is_integration=True,
+            training_name='Integração antiga', training_total_minutes=4, is_integration=True,
             start_date=date(2025, 1, 10),
         )
-        normal_no_date = Training.objects.create(training_name='NR-12 sem data', training_total_hours=8)
+        normal_no_date = Training.objects.create(training_name='NR-12 sem data', training_total_minutes=8)
         period = {'date_from': '2026-11-01', 'date_to': '2026-11-30'}
 
         integration = self.client.get(reverse('rhcontrol:training_list'), {**period, 'status': 'integracao'})
@@ -175,9 +175,9 @@ class IntegrationOutsideStatusAndEventsTests(IntegrationTrainingTests):
     def test_future_integration_is_not_upcoming_nor_an_event(self):
         future = timezone.localdate() + timedelta(days=5)
         integration = Training.objects.create(
-            training_name='Integração', training_total_hours=4, is_integration=True, start_date=future,
+            training_name='Integração', training_total_minutes=4, is_integration=True, start_date=future,
         )
-        normal = Training.objects.create(training_name='NR-12', training_total_hours=8, start_date=future)
+        normal = Training.objects.create(training_name='NR-12', training_total_minutes=8, start_date=future)
 
         self.assertEqual(self._list('proximos'), {normal})
         self.assertIn(integration, self._list('integracao'))
@@ -192,12 +192,12 @@ class IntegrationOutsideStatusAndEventsTests(IntegrationTrainingTests):
     def test_past_integration_is_not_done_nor_pending(self):
         past = timezone.localdate() - timedelta(days=5)
         with_people = Training.objects.create(
-            training_name='Integração A', training_total_hours=4, is_integration=True, start_date=past,
+            training_name='Integração A', training_total_minutes=4, is_integration=True, start_date=past,
         )
         with_people.scheduled_employees.set([self.ana])
         with_people.attended_employees.set([self.ana])
         Training.objects.create(
-            training_name='Integração B', training_total_hours=4, is_integration=True, start_date=past,
+            training_name='Integração B', training_total_minutes=4, is_integration=True, start_date=past,
         )
 
         self.assertEqual(self._list('realizados'), set())
@@ -216,10 +216,10 @@ class EmployeeFormIntegrationTests(TestCase):
             name='Ana', cpf='67134509206', birth_date=date(1990, 1, 1), department=department,
             job_title=job, current_salary=2500, hire_date=date(2020, 1, 6),
         )
-        linked = Training.objects.create(training_name='Integração A', training_total_hours=4, is_integration=True)
+        linked = Training.objects.create(training_name='Integração A', training_total_minutes=4, is_integration=True)
         linked.scheduled_employees.set([employee])
         linked.attended_employees.set([employee])
-        Training.objects.create(training_name='Integração B', training_total_hours=4, is_integration=True)
+        Training.objects.create(training_name='Integração B', training_total_minutes=4, is_integration=True)
 
         form = EmployeeForm(instance=employee)
         data = {name: form[name].value() for name in form.fields}

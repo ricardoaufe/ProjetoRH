@@ -11,7 +11,7 @@
     <div class="history-columns">
         
         <div class="history-col">
-            <h4>🎓 Treinamentos ({{ total_hours }}h)</h4>
+            <h4>🎓 Treinamentos ({{ total_duration|default:"0h" }})</h4>
             <div class="history-scroll">
                 <ul class="history-list">
                     {% for t in trainings %}
@@ -36,7 +36,7 @@
                             <div class="history-item__row">
                                 <span class="history-item__name">{{ t.training_name }}</span>
                                 <span class="hours-badge">
-                                    {{ t.training_total_hours }}h
+                                    {{ t.duration_display }}
                                 </span>
                             </div>
                         </li>

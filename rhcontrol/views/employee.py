@@ -11,6 +11,7 @@ from django.views.decorators.http import require_POST
 from rhcontrol.filters import filter_employees
 from rhcontrol.forms import DependentFormSet, EmployeeForm, EmployeeHistoryForm
 from rhcontrol.models import Department, Employee, EmployeeHistory, JobTitle, Occurrence
+from rhcontrol.models.training import format_minutes
 from rhcontrol.pagination import paginate
 from rhcontrol.services import get_vacation_periods
 
@@ -177,7 +178,7 @@ def employee_update(request, pk):
 
     attended = employee.attended_trainings.all().order_by('-start_date')
     history_log = employee.history.all().order_by('-date_changed')
-    total_hours = sum(t.training_total_hours or 0 for t in attended)
+    total_duration = format_minutes(sum(t.training_total_minutes or 0 for t in attended))
 
     today = timezone.localdate()
     vacations = employee.vacations.filter(start_date__lte=today)
@@ -227,7 +228,7 @@ def employee_update(request, pk):
         'trainings': attended.distinct().order_by('-start_date'),
         'history_log': history_log,
         'leaves_history': leaves_history,
-        'total_hours': total_hours,
+        'total_duration': total_duration,
         'occurrences_top5': occurrences_top5,
         'job_titles': job_titles,
         'departments': Department.objects.all(),

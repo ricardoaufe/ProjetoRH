@@ -51,7 +51,7 @@ class EmployeeSelectTests(TestCase):
 
     def test_training_edit_keeps_terminated_participants(self):
         training = Training.objects.create(
-            training_name='NR-12', training_location_type='Interno', training_total_hours=8,
+            training_name='NR-12', training_location_type='Interno', training_total_minutes=8,
         )
         training.scheduled_employees.add(self.former, self.ana)
         training.attended_employees.add(self.former)
@@ -64,7 +64,7 @@ class EmployeeSelectTests(TestCase):
 
     def test_training_attendance_offers_only_participants(self):
         training = Training.objects.create(
-            training_name='NR-10', training_location_type='Interno', training_total_hours=8,
+            training_name='NR-10', training_location_type='Interno', training_total_minutes=8,
         )
         training.scheduled_employees.add(self.ana)
 
@@ -73,14 +73,14 @@ class EmployeeSelectTests(TestCase):
 
     def test_training_removed_participant_leaves_attendance(self):
         training = Training.objects.create(
-            training_name='NR-10', training_location_type='Interno', training_total_hours=8,
+            training_name='NR-10', training_location_type='Interno', training_total_minutes=8,
         )
         training.scheduled_employees.add(self.ana, self.zeca)
         training.attended_employees.add(self.ana, self.zeca)
 
         # Tira o ZECA dos participantes sem mexer na confirmação.
         form = TrainingForm(instance=training, data={
-            'training_name': 'NR-10', 'training_location_type': 'Interno', 'training_total_hours': 8,
+            'training_name': 'NR-10', 'training_location_type': 'Interno', 'training_total_minutes': 8,
             'scheduled_employees': [self.ana.pk],
             'attended_employees': [self.ana.pk, self.zeca.pk],
         })

@@ -59,7 +59,7 @@ class AttendanceSheetTestCase(TestCase):
         data = {
             'training_name': 'NR-12 Segurança em Máquinas',
             'training_description': 'Operar com segurança',
-            'training_total_hours': 8,
+            'training_total_minutes': 8,
             'start_date': date(2026, 11, 10),
         }
         data.update(extra)

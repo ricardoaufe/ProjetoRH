@@ -43,7 +43,7 @@ a{% extends 'reports/base_pdf.html' %}
                 <td>{{ forloop.counter }}</td>
                 <td class="text-bold">{{ row.employee.name }}</td>
                 <td>{{ row.employee.department.name }}</td>
-                <td>{{ row.hours }}h</td>
+                <td>{{ row.duration }}</td>
                 <td>{{ row.attended }} / {{ row.scheduled }}</td>
                 <td>
                     {% if row.rate is None %}

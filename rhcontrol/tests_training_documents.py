@@ -44,7 +44,7 @@ class TrainingDocumentTestCase(TestCase):
     def _data(self, **extra):
         data = {
             'training_name': 'NR-12',
-            'training_total_hours': '8',
+            'training_total_minutes': '8',
             'training_location_type': 'Interno',
             'start_date': '2026-10-01',
         }
@@ -93,7 +93,7 @@ class UploadTests(TrainingDocumentTestCase):
         self.assertEqual(Training.objects.get().documents.count(), 0)
 
     def test_edit_adds_more_documents(self):
-        training = Training.objects.create(training_name='NR-12', training_total_hours=8)
+        training = Training.objects.create(training_name='NR-12', training_total_minutes=8)
         self._make_document(training)
 
         response = self._update(training, documents=[upload('segunda.pdf', PDF)])
@@ -142,7 +142,7 @@ class UploadTests(TrainingDocumentTestCase):
 
 class RemoveTests(TrainingDocumentTestCase):
     def test_remove_deletes_row_and_file(self):
-        training = Training.objects.create(training_name='NR-12', training_total_hours=8)
+        training = Training.objects.create(training_name='NR-12', training_total_minutes=8)
         keep = self._make_document(training, 'fica.pdf')
         gone = self._make_document(training, 'sai.pdf')
         gone_path = self._path(gone)
@@ -156,8 +156,8 @@ class RemoveTests(TrainingDocumentTestCase):
         self.assertTrue(self._path(keep).exists())
 
     def test_cannot_remove_document_from_another_training(self):
-        training = Training.objects.create(training_name='NR-12', training_total_hours=8)
-        other = Training.objects.create(training_name='NR-35', training_total_hours=8)
+        training = Training.objects.create(training_name='NR-12', training_total_minutes=8)
+        other = Training.objects.create(training_name='NR-35', training_total_minutes=8)
         foreign = self._make_document(other)
 
         with self.captureOnCommitCallbacks(execute=True):
@@ -168,7 +168,7 @@ class RemoveTests(TrainingDocumentTestCase):
         self.assertTrue(self._path(foreign).exists())
 
     def test_deleting_training_deletes_files(self):
-        training = Training.objects.create(training_name='NR-12', training_total_hours=8)
+        training = Training.objects.create(training_name='NR-12', training_total_minutes=8)
         paths = [self._path(self._make_document(training, n)) for n in ('a.pdf', 'b.pdf')]
 
         with self.captureOnCommitCallbacks(execute=True):
@@ -183,7 +183,7 @@ class RemoveTests(TrainingDocumentTestCase):
 class DownloadTests(TrainingDocumentTestCase):
     def setUp(self):
         super().setUp()
-        training = Training.objects.create(training_name='NR-12', training_total_hours=8)
+        training = Training.objects.create(training_name='NR-12', training_total_minutes=8)
         self.document = self._make_document(training, 'Lista Presença.pdf')
         self.url = reverse('rhcontrol:training_document', args=[self.document.pk])
 
@@ -238,13 +238,13 @@ class ListCountTests(TrainingDocumentTestCase):
             for name, cpf in (('Ana', '67134509206'), ('Bruno', '52998224725'), ('Carla', '11144477735'))
         ]
         training = Training.objects.create(
-            training_name='NR-12', training_total_hours=8, start_date=date(2026, 1, 10)
+            training_name='NR-12', training_total_minutes=8, start_date=date(2026, 1, 10)
         )
         training.scheduled_employees.set(employees)
         training.attended_employees.set(employees)
         self._make_document(training, 'a.pdf')
         self._make_document(training, 'b.pdf')
-        Training.objects.create(training_name='Sem documentos', training_total_hours=2)
+        Training.objects.create(training_name='Sem documentos', training_total_minutes=2)
 
         response = self.client.get(reverse('rhcontrol:training_list'))
 

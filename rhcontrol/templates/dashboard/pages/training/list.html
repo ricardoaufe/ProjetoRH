@@ -75,7 +75,7 @@
                 <th><a href="?sort=start_date&search={{ request.GET.search|default_if_none:'' }}&status={{ request.GET.status|default_if_none:'' }}"><span>Data de Início</span></a></th>
                 <th><a href="?sort=end_date&search={{ request.GET.search|default_if_none:'' }}&status={{ request.GET.status|default_if_none:'' }}"><span>Data de Término</span></a></th>
                 <th><a href="?sort=training_provider&search={{ request.GET.search|default_if_none:'' }}&status={{ request.GET.status|default_if_none:'' }}"><span>Ministrado por:</span></a></th>
-                <th><a href="?sort=training_total_hours&search={{ request.GET.search|default_if_none:'' }}&status={{ request.GET.status|default_if_none:'' }}"><span>Duração (horas)</span></a></th>
+                <th><a href="?sort=training_total_minutes&search={{ request.GET.search|default_if_none:'' }}&status={{ request.GET.status|default_if_none:'' }}"><span>Duração</span></a></th>
             </tr>
         </thead>
 
@@ -101,7 +101,7 @@
                 <td>{{training.start_date|date:"d/m/Y"}}</td>
                 <td>{{training.end_date|date:"d/m/Y"|default:"-"}}</td>
                 <td>{{training.training_provider}}</td>
-                <td>{{training.training_total_hours}}</td>
+                <td>{{ training.duration_display }}</td>
             </tr>
             {% empty %}
             <tr>

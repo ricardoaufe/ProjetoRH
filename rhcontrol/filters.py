@@ -11,7 +11,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 EMPLOYEE_SORT_FIELDS = ['name', 'cpf', 'department__name', 'mobile_phone']
-TRAINING_SORT_FIELDS = ['training_name', 'start_date', 'end_date', 'training_provider', 'training_total_hours']
+TRAINING_SORT_FIELDS = ['training_name', 'start_date', 'end_date', 'training_provider', 'training_total_minutes']
 
 
 def filter_employees(queryset, params):

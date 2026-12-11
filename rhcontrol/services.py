@@ -21,6 +21,7 @@ from .models import (
     Training,
     Vacation,
 )
+from .models.training import format_minutes
 
 VACATION_DAYS_PER_PERIOD = 30
 VACATION_DUE_NOTICE_MONTHS = 4
@@ -1167,13 +1168,13 @@ def get_historical_minimum_wage(year: int) -> float:
 
 def get_training_attendance_ranking(today: date | None = None) -> list[dict]:
     """
-    Horas e presença em treinamentos de cada funcionário ativo.
+    Tempo (em minutos) e presença em treinamentos de cada funcionário ativo.
 
     - Conta só os treinamentos que já começaram (ou sem data); Fundamentais e
       de Integração ficam de fora porque a presença neles é automática.
     - "Podia participar" vem do cadastro de cada treinamento (Previstos); quem
       consta como presente também conta como previsto.
-    - Ordem: mais horas, maior % de presença, nome. Quem não foi previsto em
+    - Ordem: mais tempo, maior % de presença, nome. Quem não foi previsto em
       nenhum treinamento aparece com 0/0 e sem %.
     """
     today = today or timezone.localdate()
@@ -1185,9 +1186,9 @@ def get_training_attendance_ranking(today: date | None = None) -> list[dict]:
 
     scheduled_by_employee: dict[int, set[int]] = {}
     attended_by_employee: dict[int, set[int]] = {}
-    hours_by_training: dict[int, int] = {}
+    minutes_by_training: dict[int, int] = {}
     for training in trainings:
-        hours_by_training[training.pk] = training.training_total_hours
+        minutes_by_training[training.pk] = training.training_total_minutes
         attended_ids = {e.pk for e in training.attended_employees.all()}
         for employee_id in {e.pk for e in training.scheduled_employees.all()} | attended_ids:
             scheduled_by_employee.setdefault(employee_id, set()).add(training.pk)
@@ -1199,13 +1200,15 @@ def get_training_attendance_ranking(today: date | None = None) -> list[dict]:
     for employee in employees:
         scheduled = len(scheduled_by_employee.get(employee.pk, ()))
         attended = attended_by_employee.get(employee.pk, set())
+        minutes = sum(minutes_by_training[pk] for pk in attended)
         ranking.append({
             "employee": employee,
-            "hours": sum(hours_by_training[pk] for pk in attended),
+            "minutes": minutes,
+            "duration": format_minutes(minutes),
             "attended": len(attended),
             "scheduled": scheduled,
             "rate": round(len(attended) * 100 / scheduled) if scheduled else None,
         })
 
-    ranking.sort(key=lambda row: (-row["hours"], -(row["rate"] or 0), row["employee"].name))
+    ranking.sort(key=lambda row: (-row["minutes"], -(row["rate"] or 0), row["employee"].name))
     return ranking

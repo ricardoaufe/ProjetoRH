@@ -74,7 +74,7 @@ class PdfEndpointsTests(TestCase):
             employee=cls.employee, start_date=timezone.localdate(), vacation_duration=10
         )
         Training.objects.create(
-            training_name='NR-12', start_date=timezone.localdate(), training_provider='SENAI', training_total_hours=8,
+            training_name='NR-12', start_date=timezone.localdate(), training_provider='SENAI', training_total_minutes=8,
         )
         Occurrence.objects.create(
             employee=cls.employee, title='Atestado', description='-',
@@ -164,10 +164,10 @@ class ListAndPdfShareFiltersTests(TestCase):
         )
         today = timezone.localdate()
         cls.past_training = Training.objects.create(
-            training_name='Empilhadeira', start_date=today - timedelta(days=10), training_provider='SENAI', training_total_hours=8,
+            training_name='Empilhadeira', start_date=today - timedelta(days=10), training_provider='SENAI', training_total_minutes=8,
         )
         cls.next_training = Training.objects.create(
-            training_name='Primeiros Socorros', start_date=today + timedelta(days=10), training_provider='Cruz Vermelha', training_total_hours=4,
+            training_name='Primeiros Socorros', start_date=today + timedelta(days=10), training_provider='Cruz Vermelha', training_total_minutes=4,
         )
 
     def setUp(self):
